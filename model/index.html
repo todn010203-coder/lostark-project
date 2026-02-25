@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>오디오 인식 이벤트</title>
+</head>
+<body>
+
+<h3>오디오 분류 모델 테스트</h3>
+<button type="button" onclick="init()">Start</button>
+<div id="label-container"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/audio@latest/dist/teachablemachine-audio.min.js"></script>
+
+<script type="text/javascript">
+
+const URL = "./my_audio_model/"; // 오디오 모델 경로
+
+let model, labelContainer, maxPredictions;
+let lastDetected = "";
+
+// Start 버튼 클릭 시 실행
+async function init() {
+
+    const modelURL = URL + "model.json";
+    const metadataURL = URL + "metadata.json";
+
+    model = await tmAudio.load(modelURL, metadataURL);
+    maxPredictions = model.getTotalClasses();
+
+    labelContainer = document.getElementById("label-container");
+    for (let i = 0; i < maxPredictions; i++) {
+        labelContainer.appendChild(document.createElement("div"));
+    }
+
+    // 모바일에서도 동작 (클릭 이벤트 안에서 실행)
+    await model.listen(predictionHandler, {
+        probabilityThreshold: 0.85,
+        overlapFactor: 0.5,
+        includeSpectrogram: true
+    });
+}
+
+// 오디오 감지 시 실행되는 함수
+function predictionHandler(prediction) {
+
+    let maxProb = 0;
+    let className = "알수없음";
+
+    prediction.forEach(p => {
+        if (p.probability > maxProb) {
+            maxProb = p.probability;
+            className = p.className;
+        }
+    });
+
+    labelContainer.childNodes[0].innerHTML =
+        className + " : " + maxProb.toFixed(2);
+
+    // 확률 기준 이상일 때만 이벤트 실행
+    if (maxProb >= 0.85 && className !== lastDetected) {
+
+        lastDetected = className;
+
+        if (className === "주먹") {
+            alert("주먹 이벤트 실행!");
+        }
+
+        if (className === "보자기") {
+            alert("보자기 이벤트 실행!");
+        }
+    }
+
+    // 확률이 낮아지면 다시 감지 가능하게 초기화
+    if (maxProb < 0.85) {
+        lastDetected = "";
+    }
+}
+
+</script>
+</body>
+</html>

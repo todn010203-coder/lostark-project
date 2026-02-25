@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Teachable Machine - 음성 안내</title>
+</head>
+<body>
+<div>Teachable Machine Image Model</div>
+<button type="button" onclick="init()">Start</button>
+<div id="webcam-container"></div>
+<div id="label-container"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+<script type="text/javascript">
+    const URL = "./my_model/";
+
+    let model, webcam, labelContainer, maxPredictions;
+    let lastSpoken = ""; // 마지막 재생된 클래스
+    let speaking = false; // 현재 음성 재생 중인지
+
+    async function init() {
+        const modelURL = URL + "model.json";
+        const metadataURL = URL + "metadata.json";
+
+        model = await tmImage.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+
+        const flip = true;
+        webcam = new tmImage.Webcam(200, 200, flip);
+        await webcam.setup();
+        await webcam.play();
+        window.requestAnimationFrame(loop);
+
+        document.getElementById("webcam-container").appendChild(webcam.canvas);
+
+        labelContainer = document.getElementById("label-container");
+        for (let i = 0; i < maxPredictions; i++) {
+            labelContainer.appendChild(document.createElement("div"));
+        }
+    }
+
+    async function loop() {
+        webcam.update(); 
+        await predict();
+        window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+        const prediction = await model.predict(webcam.canvas);
+        let labelText = "알수없음";
+
+        if(prediction[0].className == "주먹" && prediction[0].probability.toFixed(2) >= 0.90){
+            labelText = "바위";
+
+            if(!speaking && lastSpoken !== "주먹") {
+                speaking = true;
+                const utterance = new SpeechSynthesisUtterance("주먹");
+                utterance.lang = "ko-KR";
+                utterance.onend = () => { speaking = false; };
+                speechSynthesis.speak(utterance);
+                lastSpoken = "주먹";
+            }
+
+        } else if(prediction[1].className == "보자기" && prediction[1].probability.toFixed(2) >= 0.90){
+            labelText = "보";
+
+            if(!speaking && lastSpoken !== "보자기") {
+                speaking = true;
+                const utterance = new SpeechSynthesisUtterance("보자기");
+                utterance.lang = "ko-KR";
+                utterance.onend = () => { speaking = false; };
+                speechSynthesis.speak(utterance);
+                lastSpoken = "보자기";
+            }
+
+        } else {
+            lastSpoken = "";
+        }
+
+        labelContainer.childNodes[0].innerHTML = labelText;
+    }
+</script>
+</body>
+</html>

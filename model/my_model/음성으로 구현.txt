@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>주먹/보자기 이미지 + 음성 인식</title>
+</head>
+<body>
+<h3>주먹/보자기 이미지 및 음성 인식</h3>
+<button onclick="init()">Start</button>
+<div id="webcam-container"></div>
+<div id="label-container"></div>
+<div id="audio-label-container"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/audio@latest/dist/teachablemachine-audio.min.js"></script>
+
+<script type="text/javascript">
+const IMAGE_URL = "./my_image_model/"; // 웹캠 이미지 모델
+const AUDIO_URL = "./my_audio_model/"; // 음성 모델
+
+let imageModel, webcam, imageMaxPredictions, labelContainer;
+let audioModel, audioMaxPredictions, audioLabelContainer;
+let lastSpoken = ""; 
+let speaking = false; 
+
+async function init() {
+    // 1️⃣ 이미지 모델 로드
+    const modelURL = IMAGE_URL + "model.json";
+    const metadataURL = IMAGE_URL + "metadata.json";
+    imageModel = await tmImage.load(modelURL, metadataURL);
+    imageMaxPredictions = imageModel.getTotalClasses();
+
+    // 웹캠 설정
+    const flip = true;
+    webcam = new tmImage.Webcam(200, 200, flip);
+    await webcam.setup();
+    await webcam.play();
+    window.requestAnimationFrame(loop);
+
+    document.getElementById("webcam-container").appendChild(webcam.canvas);
+    labelContainer = document.getElementById("label-container");
+    for (let i = 0; i < imageMaxPredictions; i++) {
+        labelContainer.appendChild(document.createElement("div"));
+    }
+
+    // 2️⃣ 오디오 모델 로드
+    const audioModelURL = AUDIO_URL + "model.json";
+    const audioMetadataURL = AUDIO_URL + "metadata.json";
+    audioModel = await tmAudio.load(audioModelURL, audioMetadataURL);
+    audioMaxPredictions = audioModel.getTotalClasses();
+
+    audioLabelContainer = document.getElementById("audio-label-container");
+    for (let i = 0; i < audioMaxPredictions; i++) {
+        audioLabelContainer.appendChild(document.createElement("div"));
+    }
+
+    // 3️⃣ 마이크로 오디오 감지
+    await audioModel.listen(handleAudioPrediction, {
+        probabilityThreshold: 0.85,
+        overlapFactor: 0.5,
+        includeSpectrogram: true
+    });
+}
+
+// 🖼️ 이미지 예측
+async function loop() {
+    webcam.update();
+    await predictImage();
+    window.requestAnimationFrame(loop);
+}
+
+async function predictImage() {
+    const prediction = await imageModel.predict(webcam.canvas);
+
+    let labelText = "알수없음";
+
+    if(prediction[0].className == "주먹" && prediction[0].probability.toFixed(2) >= 0.90){
+        labelText = "바위";
+    } else if(prediction[1].className == "보자기" && prediction[1].probability.toFixed(2) >= 0.90){
+        labelText = "보자기";
+    }
+
+    labelContainer.childNodes[0].innerHTML = "이미지: " + labelText;
+}
+
+// 🎤 오디오 예측
+function handleAudioPrediction(prediction) {
+    let maxProb = 0;
+    let className = "알수없음";
+
+    prediction.forEach(p => {
+        if (p.probability > maxProb) {
+            maxProb = p.probability;
+            className = p.className;
+        }
+    });
+
+    audioLabelContainer.childNodes[0].innerHTML = "음성: " + className + " : " + maxProb.toFixed(2);
+
+    if (maxProb >= 0.85 && className !== lastSpoken) {
+        lastSpoken = className;
+
+        if (!speaking) {
+            speaking = true;
+            const utterance = new SpeechSynthesisUtterance(className);
+            utterance.lang = "ko-KR";
+            utterance.onend = () => { speaking = false; };
+            speechSynthesis.speak(utterance);
+        }
+
+        // 원하는 이벤트 실행
+        if(className === "주먹") {
+            console.log("주먹 음성 감지 이벤트 실행!");
+        } else if(className === "보자기") {
+            console.log("보자기 음성 감지 이벤트 실행!");
+        }
+    }
+
+    if(maxProb < 0.85){
+        lastSpoken = "";
+    }
+}
+</script>
+</body>
+</html>
